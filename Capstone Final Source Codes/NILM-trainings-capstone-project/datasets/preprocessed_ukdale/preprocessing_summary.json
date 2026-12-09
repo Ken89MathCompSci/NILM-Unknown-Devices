@@ -1,0 +1,43 @@
+{
+  "approach": "synthetic_aggregate",
+  "house_id": 1,
+  "known_appliances": [
+    "fridge freezer",
+    "kettle",
+    "washer dryer",
+    "dish washer"
+  ],
+  "unknown_appliance": "microwave",
+  "mains_scaler": {
+    "mean": 97.63305954162924,
+    "std": 314.6057484026177
+  },
+  "appliance_scalers": {
+    "fridge freezer": {
+      "mean": 39.28385570281319,
+      "std": 49.28295994266674
+    },
+    "kettle": {
+      "mean": 14.976126389045895,
+      "std": 164.25900872750577
+    },
+    "washer dryer": {
+      "mean": 27.45820927567004,
+      "std": 193.9668176169218
+    },
+    "dish washer": {
+      "mean": 15.914868174100125,
+      "std": 173.93569597727048
+    },
+    "microwave": {
+      "mean": 8.59985897238786,
+      "std": 92.56600871327169
+    }
+  },
+  "window_size": 100,
+  "stride": 20,
+  "resample_freq": "60S",
+  "agg_known_mean": 97.63305954162924,
+  "agg_full_mean": 106.23291851401711,
+  "total_samples": 1081916
+}
