@@ -1889,10 +1889,20 @@ STAGES = {
 def default_base_dir():
     try:
         from google.colab import drive
-        drive.mount('/content/drive')
-        return COLAB_BASE_DIR
-    except ImportError:
+    except ImportError:  # not on Colab
         return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'NILM-trainings-capstone-project')
+
+    if not os.path.isdir('/content/drive/MyDrive'):
+        try:
+            drive.mount('/content/drive')
+        except Exception as e:
+            # drive.mount only works from the notebook kernel, not from `!python nilm_pipeline.py`.
+            raise SystemExit(
+                "Google Drive is not mounted. Run this in a notebook cell first, then rerun the script:\n"
+                "    from google.colab import drive\n"
+                "    drive.mount('/content/drive')\n"
+                f"(mount error: {e})")
+    return COLAB_BASE_DIR
 
 
 def main():
