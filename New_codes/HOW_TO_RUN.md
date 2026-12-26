@@ -142,11 +142,11 @@ and prints the tables.
 
 The full grid is too slow on a CPU, mainly because of the LNN.
 
-1. In Google Drive, create
-   `MyDrive/Colab Notebooks/NILM-trainings-capstone-project/channels/`
-   and upload the 5 `.npz` files from `NILM-workdir\channels\` into it (about 12 MB in total).
-2. Choose **Runtime → Change runtime type → GPU**.
-3. Run in cells:
+The 5 preprocessed `.npz` files are in the repo (`New_codes/NILM-workdir/channels/`),
+so the clone brings them and one cell copies them to Drive. Nothing needs uploading.
+
+1. Choose **Runtime → Change runtime type → GPU**.
+2. Run in cells:
 
 ```python
 from google.colab import drive
@@ -156,6 +156,12 @@ drive.mount('/content/drive')
 !git clone https://github.com/Ken89MathCompSci/NILM-Unknown-Devices.git
 %cd NILM-Unknown-Devices/New_codes
 !pip install -q tabulate
+```
+```python
+# copy the preprocessed data to the Drive work folder (once)
+!mkdir -p "/content/drive/MyDrive/Colab Notebooks/NILM-trainings-capstone-project/channels"
+!cp NILM-workdir/channels/*.npz "/content/drive/MyDrive/Colab Notebooks/NILM-trainings-capstone-project/channels/"
+!ls -la "/content/drive/MyDrive/Colab Notebooks/NILM-trainings-capstone-project/channels"
 ```
 ```python
 !python run_grid.py --houses 1 2 5 --backbones lnn lstm transformer --seeds 0 1 2 --dry-run
@@ -171,7 +177,10 @@ On Colab the work folder defaults to the Drive folder above, so the runs and
 tables are saved on Drive and survive a disconnect. After a disconnect, mount
 Drive and run the `run_grid.py` cell again.
 
-(The clone only includes `New_codes` once it has been pushed to GitHub.)
+If Drive will not mount (`credential propagation was unsuccessful`), run the
+mount cell again and tick **every** permission box on Google's consent page.
+Use the same Google account Colab is signed in with, and allow pop-ups and
+cookies for `colab.research.google.com` and `accounts.google.com`.
 
 ---
 
