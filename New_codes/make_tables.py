@@ -38,6 +38,9 @@ def flatten(r):
         'unk_mae_raw': unk['C']['raw']['mae'], 'unk_f1_raw': unk['C']['raw']['f1'],
         'unk_mae': unk['C']['gated']['mae'], 'unk_f1': unk['C']['gated']['f1'],
         'unk_energy_err': unk['C']['gated']['energy_error'], 'unk_zero_mae': unk['C']['zero_baseline_mae'],
+        # no-training baseline: the residual itself where the detector fires (older runs lack it)
+        'resid_mae': (unk['C'].get('residual_baseline') or {}).get('mae'),
+        'resid_f1': (unk['C'].get('residual_baseline') or {}).get('f1'),
         'pseudo_precision': (unk['train']['rounds'][-1] or {}).get('pseudo_precision'),
         'explained_before': en['before']['explained'], 'explained_after': en['after']['explained'],
         'pred_over_agg_before': en['before']['predicted_over_aggregate'],
@@ -105,6 +108,18 @@ def paired_tests(df, metrics):
     return '\n'.join(lines) + '\n'
 
 
+def vs_baseline(df):
+    d = df.dropna(subset=['resid_f1'])
+    if d.empty:
+        return '_no runs with the residual baseline (runs made before it was added)_\n'
+    lines = ['| model | runs | F1: learned − baseline | MAE: learned − baseline (W) | runs where learned F1 is higher |',
+             '|---|---|---|---|---|']
+    for bb, g in d.groupby('backbone'):
+        df1, dmae = g.unk_f1 - g.resid_f1, g.unk_mae - g.resid_mae
+        lines.append(f'| {bb} | {len(g)} | {df1.mean():+.3f} | {dmae.mean():+.1f} | {(df1 > 0).sum()}/{len(g)} |')
+    return '\n'.join(lines) + '\n'
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--base-dir', default=None)
@@ -138,8 +153,10 @@ def main():
         out.append('\n### 3. Clustering of flagged windows\n')
         out.append(multi(cl, ['backbone', 'features'], ['clu_ari', 'clu_purity', 'clu_recall', 'clu_rule_ok',
                                                          'siamese_ratio']))
-        out.append('\n### 4. Unknown-appliance model, gated (cluster = discovered, oracle = true labels)\n')
-        out.append(multi(g, ['backbone', 'features', 'unknown_mode'], ['unk_mae', 'unk_f1', 'unk_energy_err', 'unk_zero_mae',
+        out.append('\n### 4. Unknown-appliance model, gated (cluster = discovered, oracle = true labels), '
+                   'vs the residual baseline (resid_*, no training) and predicting 0 W (unk_zero_mae)\n')
+        out.append(multi(g, ['backbone', 'features', 'unknown_mode'], ['unk_mae', 'unk_f1', 'resid_mae', 'resid_f1',
+                                                                        'unk_energy_err', 'unk_zero_mae',
                                                             'pseudo_precision']))
         out.append('\n### 5. Unknown-model F1 by held-out appliance\n')
         out.append(table(cl, ['unknown', 'features'], ['backbone'], 'unk_f1'))
@@ -151,6 +168,8 @@ def main():
         out.append('\n### 8. Paired tests\n')
         out.append(paired_tests(det, ['det_auc', 'det_f1', 'known_f1']))
         out.append(paired_tests(cl, ['clu_purity', 'unk_f1', 'unk_mae']))
+        out.append('\n### 9. Does the learned unknown model beat the residual baseline? (same runs)\n')
+        out.append(vs_baseline(cl))
     text = '\n'.join(out)
     with open(os.path.join(runs_dir, 'tables.md'), 'w', encoding='utf-8') as f:
         f.write(text)

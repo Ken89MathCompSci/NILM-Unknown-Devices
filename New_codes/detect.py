@@ -56,9 +56,9 @@ def detection_report(score, unknown_on, threshold):
 def false_alarms_by_known(split, score, threshold, cfg):
     """Share of windows where only known appliance X is ON (unknown OFF) that get flagged."""
     det = score > threshold
-    unk_off = split.y[cfg.unknown] <= cfg.on_threshold
+    unk_off = split.y[cfg.unknown] <= cfg.thr(cfg.unknown)
     out = {}
     for name in cfg.known:
-        m = unk_off & (split.y[name] > cfg.on_threshold)
+        m = unk_off & (split.y[name] > cfg.thr(name))
         out[name] = float(det[m].mean()) if m.any() else None
     return out

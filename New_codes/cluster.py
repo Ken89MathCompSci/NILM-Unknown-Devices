@@ -156,12 +156,11 @@ def window_labels(split, cfg):
     """Ground truth per window (reporting only): the unknown if ON, else the strongest known appliance."""
     out = []
     for i in range(len(split)):
-        if split.y[cfg.unknown][i] > cfg.on_threshold:
+        if split.y[cfg.unknown][i] > cfg.thr(cfg.unknown):
             out.append(cfg.unknown)
             continue
-        p = {k: split.y[k][i] for k in cfg.known}
-        k = max(p, key=p.get) if p else None
-        out.append(k if k is not None and p[k] > cfg.on_threshold else 'background')
+        on = {k: split.y[k][i] / cfg.thr(k) for k in cfg.known if split.y[k][i] > cfg.thr(k)}
+        out.append(max(on, key=on.get) if on else 'background')   # strongest relative to its threshold
     return np.array(out)
 
 
@@ -169,7 +168,7 @@ def discover(cfg, data, A_val, preds_A, score_A, B, preds_B, score_B, flagged, r
     """Cluster the flagged B windows and pick the unknown cluster without labels."""
     known = cfg.known
     # reference windows: exactly one known appliance ON in A-val (known appliances are labelled in A)
-    on = np.column_stack([A_val.y[k] > cfg.on_threshold for k in known])
+    on = np.column_stack([A_val.y[k] > cfg.thr(k) for k in known])
     single = on.sum(axis=1) == 1
     ref_idx = np.where(single)[0]
     ref_y = np.array([known[j] for j in on[ref_idx].argmax(axis=1)])
@@ -177,6 +176,8 @@ def discover(cfg, data, A_val, preds_A, score_A, B, preds_B, score_B, flagged, r
     ref_idx, ref_y = ref_idx[keep], ref_y[keep]
 
     fi = np.where(flagged)[0]
+    if len(fi) < 3:
+        raise SystemExit(f'only {len(fi)} windows flagged in period B; nothing to cluster')
     raw_ref = raw_profiles({k: v[ref_idx] for k, v in preds_A.items()}, known, score_A[ref_idx], A_val.agg_mid[ref_idx])
     raw_flag = raw_profiles({k: v[fi] for k, v in preds_B.items()}, known, score_B[fi], B.agg_mid[fi])
     out = {'features': cfg.features, 'n_flagged': int(len(fi)), 'n_reference': int(len(ref_idx)),
@@ -202,12 +203,13 @@ def discover(cfg, data, A_val, preds_A, score_A, B, preds_B, score_B, flagged, r
         raise SystemExit(f'--features must be raw, event or siamese, not {cfg.features}')
 
     if cfg.features != 'siamese':
-        sc = StandardScaler().fit(np.vstack([F_ref, F_flag]))
-        F_ref, F_flag = sc.transform(F_ref), sc.transform(F_flag)
+        sc = StandardScaler().fit(np.vstack([F_ref, F_flag]) if len(F_ref) else F_flag)
+        F_ref = sc.transform(F_ref) if len(F_ref) else F_ref
+        F_flag = sc.transform(F_flag)
     prototypes = {c: F_ref[ref_y == c].mean(axis=0) for c in sorted(set(ref_y))}
+    if not prototypes:
+        print('  WARNING: no A-val window with exactly one known appliance ON: novelty score unavailable')
 
-    if len(fi) < 3:
-        raise SystemExit(f'only {len(fi)} windows flagged in period B; nothing to cluster')
     k, sil, labels = choose_k(F_flag, cfg, cfg.seed)
     share = score_B[fi] / (B.agg_mid[fi] + 1.0)
     sel, centroid, table = select_cluster(labels, F_flag, share, prototypes, cfg)

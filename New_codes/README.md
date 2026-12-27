@@ -95,6 +95,7 @@ python run_experiment.py --base-dir ./fake --dataset fake --epochs 2 --siamese-e
 | `--unknown-mode` | cluster | `cluster` (discovered) or `oracle` (true labels) |
 | `--periods` | 0.5 0.1 0.2 0.2 | A-train, A-val, B, C fractions |
 | `--threshold-quantile` | 0.99 | False-alarm rate of detection = 1 − this |
+| `--on-threshold` | 0 | 0: per-appliance ON thresholds (fridge 50 W, kettle 2000 W, washer 20 W, dishwasher 10 W, microwave 200 W); > 0: one threshold for all |
 | `--epochs` / `--patience` | 100 / 15 | Training length (old pipeline: 50 / 10) |
 | `--compile` | false | `torch.compile` the model (PyTorch 2, GPU) |
 | `--resume` | true | Reuse finished known models and skip finished runs |
@@ -135,6 +136,8 @@ python run_experiment.py --base-dir ./fake --dataset fake --epochs 2 --siamese-e
 | LSTM and Transformer for detection only; stage 6 tables typed in | Any backbone runs the whole pipeline; tables built only from `results.json` |
 | Microwave and house 1 hard-coded; no seed | `--unknown`, `--house`, `--dataset`, `--mains`, `--seed` |
 | First nilmtk chunk only | All chunks, plus mains; gaps in the recording respected |
+| One 10 W ON threshold (house 5's microwave standby of 50 W counted as ON 90 % of the time) | Per-appliance ON thresholds |
+| Learned unknown model reported alone | Also reports a no-training baseline (the residual where the detector fires) |
 
 ## Not yet tested
 

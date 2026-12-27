@@ -104,9 +104,10 @@ class Data:
             'known': cfg.known, 'unknown': cfg.unknown,
             'periods': {p: {'start': _date(ts[self.bounds[p][0]]), 'end': _date(ts[self.bounds[p][1] - 1]),
                             'windows': len(self.splits[p]),
-                            'unknown_on_windows': int((self.splits[p].y[cfg.unknown] > cfg.on_threshold).sum())}
+                            'unknown_on_windows': int((self.splits[p].y[cfg.unknown] > cfg.thr(cfg.unknown)).sum())}
                         for p in PERIODS},
             'mains_scaler': self.mains_scaler,
+            'on_thresholds_w': {a: cfg.thr(a) for a in cfg.appliances},
         }
 
     def _make(self, name, starts):
@@ -129,10 +130,10 @@ class Data:
                   f"{d['unknown_on_windows']:,} with {self.cfg.unknown} ON")
 
 
-def oversample_indices(y, cfg, rng):
+def oversample_indices(y, cfg, rng, threshold):
     """ON-oversampling for one appliance in A-train (the only split that is oversampled)."""
-    on = np.where(y > cfg.on_threshold)[0]
-    off = np.where(y <= cfg.on_threshold)[0]
+    on = np.where(y > threshold)[0]
+    off = np.where(y <= threshold)[0]
     if len(on) == 0 or len(off) == 0:
         return np.arange(len(y))
     total = len(y)

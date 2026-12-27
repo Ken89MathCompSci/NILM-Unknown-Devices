@@ -28,6 +28,15 @@ APPLIANCE_TYPES = {
 }
 DEFAULT_APPLIANCES = list(APPLIANCE_TYPES)
 
+# Watts above which an appliance counts as ON. A single 10 W threshold made the
+# house 5 microwave (50 W standby) and washer (15 W standby) "ON" ~90 % of the
+# time; these are the per-appliance values commonly used in NILM papers.
+ON_THRESHOLDS = {'fridge': 50.0, 'kettle': 2000.0, 'washer': 20.0, 'dishwasher': 10.0, 'microwave': 200.0}
+DEFAULT_ON_THRESHOLD = 10.0   # for appliances not in the table
+
+# The preprocessed channels shipped inside the repo (used when <base>/channels has none)
+REPO_CHANNELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'NILM-workdir', 'channels')
+
 COLAB_BASE_DIR = '/content/drive/MyDrive/Colab Notebooks/NILM-trainings-capstone-project'
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -48,7 +57,7 @@ class RunConfig:
     window: int = 100
     stride: int = 20                  # stride for training windows (period A-train)
     eval_stride: int = 20             # stride for A-val, B and C
-    on_threshold: float = 10.0
+    on_threshold: float = 0.0         # > 0: one threshold for every appliance; 0: per-appliance ON_THRESHOLDS
     # fractions of the recording, in time order: A-train, A-val, B (discovery), C (test)
     periods: list = field(default_factory=lambda: [0.5, 0.1, 0.2, 0.2])
     oversample_ratio: float = 0.5     # ON share after oversampling (A-train only)
@@ -80,6 +89,12 @@ class RunConfig:
     # --- bookkeeping ---
     resume: bool = True
 
+    def thr(self, name):
+        """ON threshold (watts) of one appliance."""
+        if self.on_threshold > 0:
+            return self.on_threshold
+        return ON_THRESHOLDS.get(name, DEFAULT_ON_THRESHOLD)
+
     @property
     def known(self):
         return [a for a in self.appliances if a != self.unknown]
@@ -90,12 +105,20 @@ class RunConfig:
 
     @property
     def channels_path(self):
-        """Synthetic runs use the submeters-only file when it exists: it is not cut to the
-        dates the mains meter covers, so it keeps more days."""
-        if self.mains == 'synthetic':
-            p = channels_path(self.base_dir, self.dataset, self.house, 'submeters')
-            if os.path.exists(p):
-                return p
+        """The channels file for this run.
+
+        Synthetic runs prefer the submeters-only file (not cut to the dates the
+        mains meter covers, so it keeps more days). Each file is looked for in
+        <base>/channels first, then in the repo's own NILM-workdir/channels, so a
+        fresh clone runs with the default --base-dir (Drive on Colab) and no copying.
+        """
+        names = ['submeters', ''] if self.mains == 'synthetic' else ['']
+        dirs = [os.path.join(self.base_dir, 'channels'), REPO_CHANNELS_DIR]
+        for variant in names:
+            for d in dirs:
+                p = channels_path(os.path.dirname(d), self.dataset, self.house, variant)
+                if os.path.exists(p):
+                    return p
         return channels_path(self.base_dir, self.dataset, self.house)
 
     @property

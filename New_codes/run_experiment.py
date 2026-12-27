@@ -43,10 +43,11 @@ def train_known_models(cfg, data, rng):
             m, sc, inf = load_model(path)
             print(f'  {name}: loaded {path}')
         else:
-            idx = oversample_indices(A_tr.y[name], cfg, rng)
+            idx = oversample_indices(A_tr.y[name], cfg, rng, cfg.thr(name))
             print(f'  {name}: {len(idx):,} training windows '
-                  f'({(A_tr.y[name][idx] > cfg.on_threshold).mean():.0%} ON after oversampling)')
-            m, sc, inf = train_seq2point(cfg, A_tr.X[idx], A_tr.y[name][idx], A_val.X, A_val.y[name], label=name)
+                  f'({(A_tr.y[name][idx] > cfg.thr(name)).mean():.0%} ON above {cfg.thr(name):.0f} W after oversampling)')
+            m, sc, inf = train_seq2point(cfg, A_tr.X[idx], A_tr.y[name][idx], A_val.X, A_val.y[name],
+                                         cfg.thr(name), label=name)
             save_model(path, m, sc, inf, cfg.backbone)
         models[name] = (m, sc)
         info[name] = {k: v for k, v in inf.items() if k != 'history'}
@@ -87,8 +88,8 @@ def main(argv=None):
     preds = {s: known_predictions(models, data.splits[s]) for s in ('A_val', 'B', 'C')}
     known_test = {}
     for name in cfg.known:
-        known_test[name] = {'A_val': metrics(A_val.y[name], preds['A_val'][name], cfg.on_threshold),
-                            'C': metrics(C.y[name], preds['C'][name], cfg.on_threshold)}
+        known_test[name] = {'A_val': metrics(A_val.y[name], preds['A_val'][name], cfg.thr(name)),
+                            'C': metrics(C.y[name], preds['C'][name], cfg.thr(name))}
         m = known_test[name]['C']
         print(f'  {name:<11} test (C): MAE {m["mae"]:6.1f} W  F1 {m["f1"]:.3f}  '
               f'P {m["precision"]:.3f}  R {m["recall"]:.3f}')
@@ -96,7 +97,7 @@ def main(argv=None):
     banner('RESIDUAL DETECTION (threshold from A-val, no unknown labels)')
     score = {s: remove_background(residual(data.splits[s], preds[s]), cfg) for s in ('A_val', 'B', 'C')}
     thr = calibrate_threshold(score['A_val'], cfg)
-    on = {s: data.splits[s].y[cfg.unknown] > cfg.on_threshold for s in ('B', 'C')}
+    on = {s: data.splits[s].y[cfg.unknown] > cfg.thr(cfg.unknown) for s in ('B', 'C')}
     detection = {'threshold_w': thr, 'method': f'A-val residual quantile {cfg.threshold_quantile}',
                  'background_removed': cfg.use_background,
                  'B': detection_report(score['B'], on['B'], thr), 'C': detection_report(score['C'], on['C'], thr),
@@ -129,9 +130,9 @@ def main(argv=None):
     save_model(os.path.join(cfg.run_dir, 'unknown_model.pt'), u_model, u_sc, {}, cfg.backbone)
     u_eval, gated_C = evaluate_unknown(cfg, u_model, u_sc, C, score['C'], thr)
     energy = energy_report(C, preds['C'], gated_C)
-    for k in ('raw', 'gated'):
+    for k in ('raw', 'gated', 'residual_baseline'):
         m = u_eval[k]
-        print(f"  test (C) {k:<5}: MAE {m['mae']:6.1f} W  F1 {m['f1']:.3f}  P {m['precision']:.3f}  "
+        print(f"  test (C) {k:<17}: MAE {m['mae']:6.1f} W  F1 {m['f1']:.3f}  P {m['precision']:.3f}  "
               f"R {m['recall']:.3f}  energy err {m['energy_error']:.1%}")
     print(f"  zero-prediction MAE {u_eval['zero_baseline_mae']:.1f} W")
     print(f"  energy explained {energy['before']['explained']:.1%} -> {energy['after']['explained']:.1%};  "

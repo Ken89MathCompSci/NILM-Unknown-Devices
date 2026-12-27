@@ -5,7 +5,7 @@
                  to its centre (within the cfg.expand_quantile quantile of the
                  members' distances); target = residual at the midpoint (watts)
     negatives  = B windows with a residual below a quarter of the threshold; target 0 W
-    self-training: after each fit, B windows the model calls ON (> on_threshold)
+    self-training: after each fit, B windows the model calls ON (above the unknown's ON threshold)
                  that also have a residual above half the threshold join the
                  positives, and a fresh model is trained (cfg.self_train_rounds times)
     validation = the last 20 % of B in time, with the same pseudo-labels
@@ -34,7 +34,8 @@ def _fit(cfg, B, idx, y, is_pos, label):
     reps = int(np.clip(np.ceil(n_neg / max(n_pos, 1)), 1, cfg.max_oversample)) if n_pos else 1
     sel = np.concatenate([np.repeat(np.where(f_pos)[0], reps), np.where(~f_pos)[0]])
     w = np.where(f_pos[sel], cfg.on_weight, 1.0)
-    return train_seq2point(cfg, B.X[f_idx[sel]], f_y[sel], B.X[idx[val]], y[val], weights=w, label=label)
+    return train_seq2point(cfg, B.X[f_idx[sel]], f_y[sel], B.X[idx[val]], y[val], cfg.thr(cfg.unknown),
+                           weights=w, label=label)
 
 
 def _negatives(score_B, thr, exclude, n, rng):
@@ -44,15 +45,16 @@ def _negatives(score_B, thr, exclude, n, rng):
 
 def train_unknown(cfg, B, score_B, thr, disc_state, rng):
     truth = B.y[cfg.unknown]
+    on_thr = cfg.thr(cfg.unknown)
     info = {'mode': cfg.unknown_mode, 'rounds': []}
 
     if cfg.unknown_mode == 'oracle':
-        pos = np.where(truth > cfg.on_threshold)[0]
-        neg = rng.choice(np.where(truth <= cfg.on_threshold)[0],
-                         min(int((truth <= cfg.on_threshold).sum()), max(4 * len(pos), 2000)), replace=False)
+        pos = np.where(truth > on_thr)[0]
+        neg = rng.choice(np.where(truth <= on_thr)[0],
+                         min(int((truth <= on_thr).sum()), max(4 * len(pos), 2000)), replace=False)
         idx = np.concatenate([pos, neg])
         y = truth[idx]
-        model, sc, tinfo = _fit(cfg, B, idx, y, y > cfg.on_threshold, 'unknown(oracle)')
+        model, sc, tinfo = _fit(cfg, B, idx, y, y > on_thr, 'unknown(oracle)')
         info['rounds'].append({'positives': int(len(pos)), 'negatives': int(len(neg)), 'train': _slim(tinfo)})
         return model, sc, info
 
@@ -70,7 +72,7 @@ def train_unknown(cfg, B, score_B, thr, disc_state, rng):
     for r in range(cfg.self_train_rounds + 1):
         if r > 0:
             pred = predict_watts(model, B.X, sc)
-            new = np.where((pred > cfg.on_threshold) & (score_B > 0.5 * thr))[0]
+            new = np.where((pred > on_thr) & (score_B > 0.5 * thr))[0]
             grown = np.union1d(pos, new)
             if len(grown) == len(pos):
                 print(f'    self-training round {r}: no new positives, stopping')
@@ -82,22 +84,28 @@ def train_unknown(cfg, B, score_B, thr, disc_state, rng):
         is_pos = np.concatenate([np.ones(len(pos), bool), np.zeros(len(neg), bool)])
         print(f'    round {r}: {len(pos)} pseudo-positive, {len(neg)} negative windows')
         model, sc, tinfo = _fit(cfg, B, idx, y, is_pos, f'unknown(r{r})')
-        on = truth[pos] > cfg.on_threshold
+        on = truth[pos] > on_thr
         info['rounds'].append({'positives': int(len(pos)), 'negatives': int(len(neg)),
                                # quality of the pseudo-labels, from ground truth (reporting only)
                                'pseudo_precision': float(on.mean()) if len(pos) else None,
-                               'pseudo_recall': float(on.sum() / max((truth > cfg.on_threshold).sum(), 1)),
+                               'pseudo_recall': float(on.sum() / max((truth > on_thr).sum(), 1)),
                                'pseudo_target_mae': float(np.mean(np.abs(score_B[pos] - truth[pos]))) if len(pos) else None,
                                'train': _slim(tinfo)})
     return model, sc, info
 
 
 def evaluate_unknown(cfg, model, sc, C, score_C, thr):
+    """Scores on period C. 'residual_baseline' needs no training: it predicts the residual
+    itself where the detector fires and 0 W elsewhere. The learned model is only worth
+    having if 'gated' beats it."""
     pred = predict_watts(model, C.X, sc)
     gated = np.where(score_C > thr, pred, 0.0)
+    resid_base = np.where(score_C > thr, score_C, 0.0)
     truth = C.y[cfg.unknown]
-    return {'raw': metrics(truth, pred, cfg.on_threshold), 'gated': metrics(truth, gated, cfg.on_threshold),
-            'zero_baseline_mae': float(np.mean(np.abs(truth)))}, gated
+    t = cfg.thr(cfg.unknown)
+    return {'raw': metrics(truth, pred, t), 'gated': metrics(truth, gated, t),
+            'residual_baseline': metrics(truth, resid_base, t),
+            'zero_baseline_mae': float(np.mean(np.abs(truth))), 'on_threshold_w': t}, gated
 
 
 def energy_report(C, preds_C, unknown_pred):

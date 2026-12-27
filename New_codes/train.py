@@ -48,7 +48,7 @@ def metrics(y_true, y_pred, on_threshold=10.0):
             'on_fraction': float(t.mean()), 'n': int(len(t))}
 
 
-def train_seq2point(cfg, X_tr, y_tr_w, X_val, y_val_w, weights=None, label=''):
+def train_seq2point(cfg, X_tr, y_tr_w, X_val, y_val_w, on_threshold, weights=None, label=''):
     """Train a fresh cfg.backbone model. Returns (model, target_scaler, info)."""
     model = build_model(cfg.backbone).to(device)
     run_model = torch.compile(model) if cfg.compile else model
@@ -75,7 +75,7 @@ def train_seq2point(cfg, X_tr, y_tr_w, X_val, y_val_w, weights=None, label=''):
             opt.step()
             tot += loss.item()
         pred = predict_watts(run_model, X_val, scaler)
-        m = metrics(y_val_w, pred, cfg.on_threshold)
+        m = metrics(y_val_w, pred, on_threshold)
         history['train_loss'].append(tot / max(len(loader), 1))
         history['val_mae'].append(m['mae'])
         history['val_f1'].append(m['f1'])

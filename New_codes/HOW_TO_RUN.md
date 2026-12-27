@@ -96,6 +96,7 @@ Common options (`py run_experiment.py --help` lists them all):
 | `--features` | raw, event, siamese (clustering ablation) | raw |
 | `--unknown-mode` | cluster (discovered), oracle (true labels, upper bound) | cluster |
 | `--epochs`, `--patience` | integers | 100, 15 |
+| `--on-threshold` | watts; 0 = per appliance (fridge 50, kettle 2000, washer 20, dishwasher 10, microwave 200) | 0 |
 
 ---
 
@@ -142,8 +143,10 @@ and prints the tables.
 
 The full grid is too slow on a CPU, mainly because of the LNN.
 
-The 5 preprocessed `.npz` files are in the repo (`New_codes/NILM-workdir/channels/`),
-so the clone brings them and one cell copies them to Drive. Nothing needs uploading.
+The 5 preprocessed `.npz` files are in the repo (`New_codes/NILM-workdir/channels/`).
+The code reads them from the clone when they are not on Drive, so nothing needs
+uploading or copying, and **no `--base-dir` is needed**. Results are written to Drive:
+`MyDrive/Colab Notebooks/NILM-trainings-capstone-project/runs/`.
 
 1. Choose **Runtime → Change runtime type → GPU**.
 2. Run in cells:
@@ -158,12 +161,6 @@ drive.mount('/content/drive')
 !pip install -q tabulate
 ```
 ```python
-# copy the preprocessed data to the Drive work folder (once)
-!mkdir -p "/content/drive/MyDrive/Colab Notebooks/NILM-trainings-capstone-project/channels"
-!cp NILM-workdir/channels/*.npz "/content/drive/MyDrive/Colab Notebooks/NILM-trainings-capstone-project/channels/"
-!ls -la "/content/drive/MyDrive/Colab Notebooks/NILM-trainings-capstone-project/channels"
-```
-```python
 !python run_grid.py --houses 1 2 5 --backbones lnn lstm transformer --seeds 0 1 2 --dry-run
 ```
 ```python
@@ -173,9 +170,14 @@ drive.mount('/content/drive')
 !python make_tables.py
 ```
 
-On Colab the work folder defaults to the Drive folder above, so the runs and
-tables are saved on Drive and survive a disconnect. After a disconnect, mount
-Drive and run the `run_grid.py` cell again.
+Use the **same commands without `--base-dir`** for `run_grid.py` and `make_tables.py`.
+Both then use the Drive folder, so the runs survive a disconnect and the tables
+find them. With `--base-dir` on only one of the two, `make_tables.py` reports
+`no results.json`. After a disconnect, mount Drive, clone again, and run the
+`run_grid.py` cell again: finished runs on Drive are skipped.
+
+Colab shows only the last 5,000 lines of a cell's output. That doesn't matter:
+every number is in the runs' `results.json` files and in `make_tables.py`'s tables.
 
 If Drive will not mount (`credential propagation was unsuccessful`), run the
 mount cell again and tick **every** permission box on Google's consent page.
@@ -236,11 +238,12 @@ runs\all_runs.csv    one row per run, every key metric
 1. Detection ROC AUC: held-out appliance × model
 2. Detection F1: held-out appliance × model
 3. Clustering: ARI, and the selected cluster's purity and recall; how often the rule picked the purest cluster
-4. Unknown model, cluster vs oracle: MAE, F1, energy error, zero baseline
+4. Unknown model, cluster vs oracle: MAE, F1, energy error, the residual baseline and the zero baseline
 5. Unknown-model F1 by held-out appliance
 6. Energy explained and predicted ÷ aggregate, before → after
 7. Known-model MAE and F1
 8. Paired Wilcoxon tests: LNN vs LSTM, and LNN vs Transformer
+9. Does the learned unknown model beat the residual baseline (the residual itself where the detector fires)?
 
 ---
 
@@ -254,3 +257,4 @@ runs\all_runs.csv    one row per run, every key metric
 | `... not found (run prepare_data.py)` in the grid | No channels file for that house | Run step 1 for that house |
 | `UnclosedFileWarning` | nilmtk cleaning up | Harmless |
 | `Already done: ...results.json` | That run has finished | Delete its folder to rerun it, or add `--resume false` |
+| `no results.json under ...` from `make_tables.py` | It looked in a different folder from `run_grid.py` | Give both the same `--base-dir`, or neither |
